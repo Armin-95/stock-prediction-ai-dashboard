@@ -12,7 +12,7 @@ from database.ai_chat_db import (create_ai_chat_session,
     ChatConversationLimitExceeded
 )
 from database.db import get_next_close_date, get_next_close_prediction,get_prediction_features
-from services.model_metrics_service import _filter_available_metrics, get_all_model_metrics_for_symbol
+from services.stock_chat_tools import create_stock_chat_tools
 from services.ai.stock_chat_ai import (ask_stock_chat, GEMINI_STOCK_CHAT_MODEL, AI_PROVIDER)
 
 import logging
@@ -42,7 +42,7 @@ def _get_or_create_stock_ai_chat_session():
     
     session_id = create_ai_chat_session()
     session["ai_chat_session_id"]=str(session_id)
-
+ 
     return str(session_id)
 
 
@@ -277,7 +277,8 @@ def send_stock_ai_chat_message(symbol:str, question:str, models: dict):
         stock_context = {"warning": "Stock prediction context is currently unavailable. Do not invent prediction values."}
 
     try:
-        ai_response = ask_stock_chat(symbol = symbol,  question = question, stock_context = stock_context, recent_messages = messages_for_prompt )
+        available_tools = create_stock_chat_tools(symbol, models)
+        ai_response = ask_stock_chat(symbol = symbol,  question = question, stock_context = stock_context, recent_messages = messages_for_prompt,tools = available_tools )
 
     except Exception as e:
         #logger.exception("Stock chat AI request failed for %s.", symbol)
@@ -316,16 +317,13 @@ def build_stock_ai_chat_context(symbol: str, models: dict):
         prediction_features = get_prediction_features(symbol, prediction_date, model_type)
         model_prediction_features[model_type] = _clean_prompt_data(prediction_features)
 
-    model_metrics = get_all_model_metrics_for_symbol(symbol, models) # for specific symbol get all models and their metrics 
-    model_metrics_for_ai = _filter_available_metrics(model_metrics) # clear from None for prompt 
-
     
     return {
         "symbol":symbol,
         "prediction_date":str(prediction_date),
         "model_predictions": model_predictions,
-        "model_prediction_features":model_prediction_features,
-        "model_metrics": model_metrics_for_ai}
+        "model_prediction_features":model_prediction_features
+        }
 
 
 def list_available_stock_ai_chat_conversations (symbol):
