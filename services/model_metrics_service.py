@@ -1,6 +1,6 @@
 from database.db import get_model_metrics
 import logging
-
+import math
 logger = logging.getLogger(__name__)
 
 
@@ -22,28 +22,38 @@ def get_all_model_metrics_for_symbol(symbol: str, models: dict):
     return model_metrics
 
 
-#clear None values for AI explanation
-def _filter_available_metrics(model_metrics: dict | None):
-    if not model_metrics:
+#clear None values for AI usage
+def _filter_available_metrics(model_evaluation_results: dict | None):
+    if not model_evaluation_results:
         logger.error("No model metrics has been sent.")
         return {}
     
-    cleaned_model_metrics = {}
-    for model_type, metric_type in model_metrics.items():
-        if not model_type:
+    cleaned_model_evaluation_results = {}
+    for model_type, current_model_metrics in model_evaluation_results.items():
+        if not model_type or not current_model_metrics:
             continue
 
         cleaned_metrics={}
-        if metric_type:
 
-            for metric, value in metric_type.items():
-                if value is not None:
-                  cleaned_metrics[metric]  = value
+        for category_name, category_metrics in current_model_metrics.items():
+            if not category_name or not category_metrics:
+                continue
+
+            cleaned_category_metrics={}
+
+            for metric_name, value in category_metrics.items():
+
+                #if value is not None, not empty or float("nan") etc. :
+                if metric_name and isinstance(value, (int, float)) and math.isfinite(value):
+                    cleaned_category_metrics [metric_name] = value
+
+            if cleaned_category_metrics:
+                cleaned_metrics[category_name] = cleaned_category_metrics
 
         if cleaned_metrics:
-            cleaned_model_metrics[model_type] = cleaned_metrics 
+            cleaned_model_evaluation_results[model_type] = cleaned_metrics 
 
-    return cleaned_model_metrics
+    return cleaned_model_evaluation_results
 
 
 
