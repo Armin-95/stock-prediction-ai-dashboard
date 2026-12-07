@@ -11,13 +11,13 @@ from database.ai_chat_db import (create_ai_chat_session,
     get_ai_chat_available_conversations,
     ChatConversationLimitExceeded
 )
-from database.db import get_next_close_date, get_next_close_prediction,get_prediction_features
 from services.stock_chat_tools import create_stock_chat_tools
 from services.ai.stock_chat_ai import (ask_stock_chat, GEMINI_STOCK_CHAT_MODEL, AI_PROVIDER)
 
 import logging
 from flask import session
 
+MAX_CHAT_MESSAGE_LENGTH = 600
 
 logger = logging.getLogger(__name__)
 
@@ -260,28 +260,25 @@ def send_stock_ai_chat_message(symbol:str, question:str, models: dict):
 
     if not question: #dont send empty question from user to DB and AI client
         raise ValueError("Question is required.")
-        
+
+    if len(question) > MAX_CHAT_MESSAGE_LENGTH:
+        raise ValueError(f"Question cannot exceed {MAX_CHAT_MESSAGE_LENGTH} characters.")
+
     active_conversation_id, active_session_id = get_or_create_stock_ai_chat_conversation(symbol) #points to active conversation
 
     prompt_history  = get_stock_ai_chat_messages_for_prompt(symbol, limit=5)
     messages_for_prompt = prompt_history.get("messages", [])
-
-    stock_context = build_stock_ai_chat_context(symbol, models)
     
     insert_ai_chat_message(conversation_id = active_conversation_id, role = 'user', content = question, status ="completed", model_name=None , provider=None, error_message=None) #saved user message in db
     
     touch_ai_chat_conversation(active_conversation_id, symbol, active_session_id)
-    
-    if stock_context is None:
-        logger.error("Could not build stock AI chat context for %s.", symbol)
-        stock_context = {"warning": "Stock prediction context is currently unavailable. Do not invent prediction values."}
 
     try:
         available_tools = create_stock_chat_tools(symbol, models)
-        ai_response = ask_stock_chat(symbol = symbol,  question = question, stock_context = stock_context, recent_messages = messages_for_prompt,tools = available_tools )
+        ai_response = ask_stock_chat(symbol = symbol,  question = question, recent_messages = messages_for_prompt,tools = available_tools )
 
     except Exception as e:
-        #logger.exception("Stock chat AI request failed for %s.", symbol)
+        logger.exception("Stock chat AI request failed for %s.", symbol)
         insert_ai_chat_message(conversation_id = active_conversation_id, role = "assistant", content = None, status="failed", model_name= GEMINI_STOCK_CHAT_MODEL, provider = AI_PROVIDER, error_message=str(e))
         raise
 
@@ -289,42 +286,6 @@ def send_stock_ai_chat_message(symbol:str, question:str, models: dict):
 
     return ai_response
     
-
-def build_stock_ai_chat_context(symbol: str, models: dict):
-    symbol = symbol.upper()
-
-    prediction_date, _ = get_next_close_date(symbol)
-    if not prediction_date:
-        logger.error("No date for current prediction for %s.", symbol)
-        return None  
-    
-    model_predictions = {}
-    model_prediction_features = {}
-    models_for_symbol = models.get(symbol, {})
-
-    if not models_for_symbol:
-        logger.error("No models for %s. Available tickers: %s", symbol, list(models.keys()))
-        return None 
-    
-    for model_type in models_for_symbol.keys():
-
-        predicted_return, predicted_close = get_next_close_prediction(symbol, prediction_date, model_type)
-        model_predictions[model_type]=_clean_prompt_data({
-            "predicted_return" : predicted_return, 
-            "predicted_close": predicted_close}
-        )
-
-        prediction_features = get_prediction_features(symbol, prediction_date, model_type)
-        model_prediction_features[model_type] = _clean_prompt_data(prediction_features)
-
-    
-    return {
-        "symbol":symbol,
-        "prediction_date":str(prediction_date),
-        "model_predictions": model_predictions,
-        "model_prediction_features":model_prediction_features
-        }
-
 
 def list_available_stock_ai_chat_conversations (symbol):
     _make_stock_ai_chat_session_permanent()
@@ -337,14 +298,3 @@ def list_available_stock_ai_chat_conversations (symbol):
     available_conversations = get_ai_chat_available_conversations(session_id, symbol)
 
     return available_conversations
-
-
-def _clean_prompt_data(data: dict | None): #clear None from data in creation for use in AI prompt 
-    if not data:
-        return {}
-
-    return {
-        key: value
-        for key, value in data.items()
-        if value is not None
-    }

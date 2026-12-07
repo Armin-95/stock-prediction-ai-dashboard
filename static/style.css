@@ -700,6 +700,21 @@ canvas {
   outline: none;
 }
 
+.ai-chat-input-container {
+  min-width: 0;
+}
+
+.ai-chat-character-count {
+  margin-top: 6px;
+  color: #00e676;
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+.ai-chat-character-count.at-limit {
+  color: #f87171;
+}
+
 .ai-chat-controls .ai-chat-button {
   margin-top: 0;
   min-height: 52px;

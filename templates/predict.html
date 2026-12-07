@@ -233,7 +233,10 @@
           </div>
 
           <form id="ai-chat-form" class="ai-chat-controls">
-            <textarea id="ai-chat-input" class="ai-chat-input" placeholder="Type your question here..." rows="3" required></textarea>
+            <div class="ai-chat-input-container">
+              <textarea id="ai-chat-input" maxlength="600" class="ai-chat-input" placeholder="Type your question here..." rows="3" required></textarea>
+              <div id="ai-chat-character-count" class="ai-chat-character-count" aria-live="polite">0 / 600</div>
+            </div>
             <button type="submit" class="ai-chat-button">Send message</button>
           </form>
           <p class="chat-disclaimer">
@@ -858,6 +861,7 @@
     const aiChatForm = document.getElementById('ai-chat-form');
     const aiChatSendBtn = aiChatForm.querySelector('button[type="submit"]');
     const aiChatInput = document.getElementById('ai-chat-input');
+    const aiChatCharacterCount = document.getElementById('ai-chat-character-count');
     const aiChatDeleteBtn = document.getElementById('ai-chat-delete-btn');
     const aiChatNewBtn = document.getElementById('ai-chat-new-btn');
     const aiChatCookieWarning = document.getElementById('ai-chat-cookie-warning');
@@ -866,6 +870,15 @@
     let aiChatVisible = false;
     let aiChatLoaded = false;
     let aiChatConversationId = null;
+
+    function updateAiChatCharacterCount() {
+      const characterCount = aiChatInput.value.length;
+      aiChatCharacterCount.textContent = `${characterCount} / 600`;
+      aiChatCharacterCount.classList.toggle('at-limit', characterCount === 600);
+    }
+
+    aiChatInput.addEventListener('input', updateAiChatCharacterCount);
+    updateAiChatCharacterCount();
 
     function formatMarkdownText(text) {
       const compactText = String(text || '')
@@ -1230,6 +1243,7 @@
       }
 
       aiChatInput.value = '';
+      updateAiChatCharacterCount();
 
       // Show the user message immediately.
       appendChatMessage({
